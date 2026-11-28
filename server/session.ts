@@ -48,14 +48,14 @@ export async function session(db: PoolClient, identity: Identity, user: UserRow)
 }
 
 export async function bootstrap(db: PoolClient, identity: Identity): Promise<Bootstrap> {
-  const displayName = [...(identity.name?.trim() || identity.email?.split('@')[0] || 'Użytkownik')].slice(0, 100).join('');
+  const displayName = [...(identity.name?.trim() || identity.email?.split('@')[0] || 'User')].slice(0, 100).join('');
   // A conflicting INSERT waits for the entire first registration to commit or roll back.
   const inserted = (await db.query<UserRow>(`
     INSERT INTO users (firebase_uid, display_name) VALUES ($1, $2)
     ON CONFLICT (firebase_uid) DO NOTHING RETURNING id, display_name, last_account_id, invitation_choice_pending`, [identity.uid, displayName])).rows[0];
   const user = inserted ?? await findUser(db, identity.uid);
   if (inserted) {
-    user.last_account_id = await createAccount(db, user.id, 'Mój account');
+    user.last_account_id = await createAccount(db, user.id, 'My account');
     const pending = await pendingFor(db, identity);
     if (pending.length === 1) {
       const invitation = pending[0];
@@ -90,7 +90,7 @@ export async function acceptInvitation(
   if (invitation.status === 'accepted' && invitation.accepted_by === userId) return true;
   if (invitation.status !== 'pending') {
     if (auto) return false;
-    throw new HttpError(409, 'Zaproszenie nie jest już dostępne.');
+    throw new HttpError(409, 'invitationUnavailable');
   }
   await db.query(`INSERT INTO memberships (account_id, user_id, role) VALUES ($1, $2, $3)
     ON CONFLICT (account_id, user_id) DO NOTHING`, [accountId, userId, invitation.role]);

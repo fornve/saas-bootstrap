@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { auth } from './auth.js';
 import { useConsent } from './consent.js';
+import { LocaleProvider, useLocale } from './i18n.js';
+import { LanguageSwitcher } from './language-switcher.js';
 import { Home, Login, Privacy } from './public-pages.js';
 import { product } from './product.js';
 import { Workspace } from './workspace.js';
@@ -17,7 +19,8 @@ document.head.appendChild(icon);
 
 function Protected({ user }: { user: User | null | undefined }) {
   const location = useLocation();
-  if (user === undefined) return <p role="status">Sprawdzanie sesji…</p>;
+  const { t } = useLocale();
+  if (user === undefined) return <p role="status">{t.checkingSession}</p>;
   if (!user) return <Navigate replace to="/login" state={{ next: location.pathname }} />;
   return <Workspace key={user.uid} user={user} />;
 }
@@ -25,20 +28,22 @@ function Protected({ user }: { user: User | null | undefined }) {
 function App() {
   const [user, setUser] = useState<User | null>();
   const [signOutError, setSignOutError] = useState(false);
+  const { t } = useLocale();
   const consent = useConsent();
   useEffect(() => onAuthStateChanged(auth, setUser), []);
   return <>
     <header className="site-header">
       <div className="container header-inner">
         <Link className="brand" to="/"><img src={product.logo} alt="" width="34" height="34" />{product.name}</Link>
-        <nav aria-label="Menu główne">
-          {user ? <><Link to="/app">Panel</Link><button className="button secondary" onClick={() => { setSignOutError(false); void signOut(auth).catch(() => setSignOutError(true)); }}>Wyloguj</button></> :
-            <><Link to="/login">Zaloguj się</Link><Link className="button primary" to="/register">Zarejestruj się</Link></>}
+        <nav aria-label={t.mainNav}>
+          <LanguageSwitcher />
+          {user ? <><Link to="/app">{t.dashboard}</Link><button className="button secondary" onClick={() => { setSignOutError(false); void signOut(auth).catch(() => setSignOutError(true)); }}>{t.signOut}</button></> :
+            <><Link to="/login">{t.signIn}</Link><Link className="button primary" to="/register">{t.signUp}</Link></>}
         </nav>
       </div>
     </header>
     <main className="container site-main">
-      {signOutError && <p className="error" role="alert">Nie udało się wylogować. Spróbuj ponownie.</p>}
+      {signOutError && <p className="error" role="alert">{t.signOutError}</p>}
       <Routes>
         <Route path="/" element={<Home signedIn={Boolean(user)} />} />
         <Route path="/privacy" element={<Privacy />} />
@@ -50,15 +55,15 @@ function App() {
           <Route path="/invitations" />
           <Route path="/accounts/:accountId/*" />
         </Route>
-        <Route path="*" element={<section className="panel"><h1>Nie znaleziono strony</h1><Link to="/">Wróć na stronę główną</Link></section>} />
+        <Route path="*" element={<section className="panel"><h1>{t.pageNotFound}</h1><Link to="/">{t.backHome}</Link></section>} />
       </Routes>
     </main>
     <footer className="site-footer"><div className="container footer-inner">
       <span>© {new Date().getFullYear()} {product.name}</span>
-      <nav aria-label="Stopka"><Link to="/privacy">Polityka prywatności</Link><button className="text-button" onClick={consent.open}>Ustawienia cookies</button></nav>
+      <nav aria-label={t.footerNav}><Link to="/privacy">{t.privacy}</Link><button className="text-button" onClick={consent.open}>{t.cookieSettings}</button></nav>
     </div></footer>
     {consent.ui}
   </>;
 }
 
-createRoot(document.getElementById('root')!).render(<BrowserRouter><App /></BrowserRouter>);
+createRoot(document.getElementById('root')!).render(<LocaleProvider><BrowserRouter><App /></BrowserRouter></LocaleProvider>);

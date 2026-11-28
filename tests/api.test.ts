@@ -149,7 +149,9 @@ test('only one of the final two owners can leave concurrently', async () => {
   assert.deepEqual((await roster(winner, a.accountId)).members.map(row => row.role), ['owner']);
   assert.notEqual((await login(departed)).activeAccountId, a.accountId);
   const remaining = (await roster(winner, a.accountId)).members[0].id;
-  await role(winner, a.accountId, remaining, 'editor').expect(409);
+  await role(winner, a.accountId, remaining, 'editor').expect(409, {
+    code: 'lastOwner', error: 'The account must have at least one owner.',
+  });
   await api.delete(`${accountPath(a.accountId)}/members/${remaining}`).auth(winner, { type: 'bearer' }).expect(409);
 });
 

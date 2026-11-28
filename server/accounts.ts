@@ -28,12 +28,12 @@ export async function changeMembership(
   action: { kind: 'role'; role: Role } | { kind: 'remove' } | { kind: 'leave' },
 ) {
   const member = (await db.query<{ role: Role }>('SELECT role FROM memberships WHERE account_id = $1 AND user_id = $2', [accountId, memberId])).rows[0];
-  if (!member) throw new HttpError(404, 'Nie znaleziono członka.');
+  if (!member) throw new HttpError(404, 'memberNotFound');
   if (action.kind === 'leave') requireAccess(actorId === memberId);
   else requireAccess(access.manageRoles.includes(member.role) && (action.kind !== 'role' || access.manageRoles.includes(action.role)));
   if (member.role === 'owner' && (action.kind !== 'role' || action.role !== 'owner')) {
     const { rows } = await db.query("SELECT 1 FROM memberships WHERE account_id = $1 AND role = 'owner' AND user_id <> $2 LIMIT 1", [accountId, memberId]);
-    if (!rows.length) throw new HttpError(409, 'Account musi mieć co najmniej jednego ownera.');
+    if (!rows.length) throw new HttpError(409, 'lastOwner');
   }
   if (action.kind === 'role') await db.query('UPDATE memberships SET role = $3 WHERE account_id = $1 AND user_id = $2', [accountId, memberId, action.role]);
   else await db.query('DELETE FROM memberships WHERE account_id = $1 AND user_id = $2', [accountId, memberId]);
@@ -44,14 +44,14 @@ export async function invite(db: PoolClient, accountId: string, actorId: string,
   const result = await db.query<{ id: string }>(`
     INSERT INTO invitations (account_id, email, role, invited_by) VALUES ($1, $2, $3, $4)
     ON CONFLICT (account_id, email) WHERE status = 'pending' DO NOTHING RETURNING id`, [accountId, email, role, actorId]);
-  if (!result.rowCount) throw new HttpError(409, 'Ten adres ma już oczekujące zaproszenie.');
+  if (!result.rowCount) throw new HttpError(409, 'duplicateInvitation');
   return result.rows[0];
 }
 
 export async function revoke(db: PoolClient, accountId: string, id: string, access: Permissions) {
   const invitation = (await db.query<{ role: Role }>(`
     SELECT role FROM invitations WHERE account_id = $1 AND id = $2 AND status = 'pending'`, [accountId, id])).rows[0];
-  if (!invitation) throw new HttpError(404, 'Nie znaleziono oczekującego zaproszenia.');
+  if (!invitation) throw new HttpError(404, 'invitationNotFound');
   requireAccess(access.inviteRoles.includes(invitation.role));
   await db.query("UPDATE invitations SET status = 'revoked' WHERE account_id = $1 AND id = $2", [accountId, id]);
 }

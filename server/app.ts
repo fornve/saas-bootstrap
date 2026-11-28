@@ -5,7 +5,7 @@ import { roles } from '../shared/contracts.js';
 import { accountAccess, changeMembership, invite, revoke, roster } from './accounts.js';
 import type { Identity, VerifyToken } from './auth.js';
 import { transaction } from './db.js';
-import { HttpError, requireAccess } from './errors.js';
+import { errorResponse, HttpError, requireAccess } from './errors.js';
 import { acceptInvitation, bootstrap, createAccount, findUser, normalizeEmail, session, setActive } from './session.js';
 
 type User = NonNullable<Awaited<ReturnType<typeof findUser>>>;
@@ -27,9 +27,9 @@ export function app(pool: Pool, verify: VerifyToken) {
 
   async function authenticate(req: Request): Promise<Identity> {
     const match = /^Bearer (\S+)$/i.exec(req.get('authorization') ?? '');
-    if (!match) throw new HttpError(401, 'Zaloguj się, aby kontynuować.');
+    if (!match) throw new HttpError(401, 'signInRequired');
     try { return await verify(match[1]); }
-    catch { throw new HttpError(401, 'Nie można zweryfikować sesji Firebase.'); }
+    catch { throw new HttpError(401, 'invalidToken'); }
   }
 
   api.post('/api/session', async (req, res) => {
@@ -42,7 +42,7 @@ export function app(pool: Pool, verify: VerifyToken) {
       const identity = await authenticate(req);
       const result = await transaction(pool, async db => {
         const user = await findUser(db, identity.uid);
-        if (!user) throw new HttpError(409, 'Najpierw zainicjuj sesję.');
+        if (!user) throw new HttpError(409, 'sessionRequired');
         return run(db, user, req, identity);
       }, req.method === 'GET' || req.method === 'HEAD');
       if (status === 204) res.sendStatus(204);
@@ -94,14 +94,14 @@ export function app(pool: Pool, verify: VerifyToken) {
     return session(db, identity, (await findUser(db, identity.uid))!);
   }));
 
-  api.use((_req, res) => { res.status(404).json({ error: 'Nie znaleziono zasobu.' }); });
+  api.use((_req, res) => { res.status(404).json(errorResponse('notFound')); });
   const onError: express.ErrorRequestHandler = (error, _req, res, _next) => {
-    if (error instanceof HttpError) res.status(error.status).json({ error: error.message });
-    else if (error instanceof z.ZodError || error?.type === 'entity.parse.failed') res.status(400).json({ error: 'Niepoprawne dane żądania.' });
-    else if (error?.type === 'entity.too.large') res.status(413).json({ error: 'Żądanie jest za duże.' });
+    if (error instanceof HttpError) res.status(error.status).json(errorResponse(error.code));
+    else if (error instanceof z.ZodError || error?.type === 'entity.parse.failed') res.status(400).json(errorResponse('invalidRequest'));
+    else if (error?.type === 'entity.too.large') res.status(413).json(errorResponse('requestTooLarge'));
     else {
       console.error('API error', error instanceof Error ? error.name : typeof error, error?.code);
-      res.status(500).json({ error: 'Błąd serwera. Spróbuj ponownie.' });
+      res.status(500).json(errorResponse('serverError'));
     }
   };
   api.use(onError);

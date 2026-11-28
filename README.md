@@ -1,35 +1,36 @@
 # SaaS Bootstrap / StackSharp
 
-Szablon wspólnych funkcji SaaS. StackSharp jest pierwszą konfiguracją. Account to przestrzeń robocza, nie tożsamość logowania. Funkcje specyficzne dla produktu (w tym jego model danych) nie są częścią tego repozytorium.
+Reusable foundation for common SaaS features. StackSharp is the first product configuration. An account is a workspace, not a sign-in identity. Product-specific features and data models are outside the scope of this repository.
 
-## Uruchomienie lokalne
+## Local development
 
-Wymagania: Docker z Compose v2 i `make`. Node.js 22+ jest potrzebny tylko do poleceń npm wykonywanych poza kontenerem.
+Requirements: Docker with Compose v2 and `make`. Node.js 22+ is needed only for npm commands run outside containers.
 
 ```sh
 make dev
-# Otwórz http://localhost:5173
+# Open http://localhost:15173
 ```
 
-Compose uruchamia PostgreSQL, Firebase Auth Emulator, jednorazowy kontener migracji i seedu oraz Vite i Express z hot reloadem. Kliknij **Zaloguj się → Wejdź jako użytkownik demo**. `demo@example.test` jest `owner` w **Account demo** i `viewer` w **Zespół demo**. Opcja **Kontynuuj z Google** w emulatorze otwiera symulowane logowanie – można założyć lokalne tożsamości i sprawdzić zaproszenia bez prawdziwych kont Google. Produkcyjny build nie zawiera konfiguracji emulatora ani przycisku demo.
+Compose starts PostgreSQL, the Firebase Auth Emulator, a one-shot migration and seed job, and Vite and Express with hot reload. Select **Sign in → Sign in as demo user**. `demo@example.test` is an `owner` in **Demo account** and a `viewer` in **Demo team** on a fresh database. **Continue with Google** opens a simulated sign-in: you can create local identities and try invitations without real Google accounts. The production build does not have the emulator configuration or the demo sign-in button.
 
-- Jeśli port jest zajęty: `cp .env.example .env` i zmień `WEB_DEV_PORT` lub `FIREBASE_DEV_PORT`. Domyślnie publiczne porty dev są przypięte do `127.0.0.1`.
-- Przy zmianie zależności uruchom ponownie `make dev` (przebudowanie obrazów). Nowe migracje uruchom przez `docker compose -f compose.dev.yaml run --rm setup`.
-- `make down` zatrzymuje środowisko i zachowuje bazę. `docker compose -f compose.dev.yaml down -v` **usuwa** lokalną bazę. Niestandardowe tożsamości emulatora są ulotne; seed przywraca stałe UID dla użytkowników demo. Aby zacząć całkowicie od nowa, usuń również wolumen bazy.
+- If a port is taken, copy `.env.example` to `.env` and set `WEB_DEV_PORT` or `FIREBASE_DEV_PORT`. Only the frontend (`15173`) and Auth Emulator (`9099`) are published, on `127.0.0.1`. Express (`3000`) and PostgreSQL (`5432`) stay on the Compose network. Reach the API through Vite, e.g. `http://localhost:15173/api/ready`.
+- Run `make dev` again to rebuild the images after changing dependencies. To apply new migrations, run `docker compose -f compose.dev.yaml run --rm setup`.
+- `make down` preserves the database. `docker compose -f compose.dev.yaml down -v` **deletes** the local database. Non-seeded identities in the emulator are temporary; the seed recreates the demo users with stable UIDs. To start over completely, also delete the database volume.
 
-## Jak działa szablon
+## How the template works
 
-- `web/product.ts` zawiera nazwę, logo, kontakt, tekst strony głównej i politykę prywatności. Podmień SVG w `public/`, ustaw domenę w konfiguracji i uzupełnij politykę przed publikacją: tekst jest punktem wyjścia, nie kompletną informacją prawną.
-- `web/consent.tsx` przechowuje wersjonowane preferencje w przeglądarce. Nie ma domyślnych trackerów. Opcjonalny skrypt lub dynamiczny import rejestruj w `integrations` pod odpowiednią kategorią i zapewnij funkcję zatrzymującą integrację i usuwającą jej opcjonalne dane. Nie dodawaj go do HTML ani importów wykonywanych bez zgody. Logowanie i zapis preferencji są funkcjami niezbędnymi. Podbij `consentVersion`, jeśli zmieniają się cele zgód.
-- `POST /api/session` weryfikuje token Firebase i atomowo inicjuje użytkownika, jego osobisty account i członkostwo `owner`. Konflikt unikalnego UID czeka na zakończenie trwającej rejestracji; po rollbacku kolejna próba może ją ukończyć. `GET /api/me` zwraca profil, bieżące członkostwa, zaproszenia i domyślny account, ale tylko jeśli nadal można go otworzyć (w przeciwnym razie wybiera inny dostępny account lub profil).
-- Jedno oczekujące zaproszenie przy pierwszym logowaniu jest przyjmowane automatycznie na podstawie zweryfikowanego e-maila. Przy kilku panel proponuje wybór; pozostałe i późniejsze zaproszenia można przyjmować w **Moje zaproszenia**. Nie wysyłamy wiadomości. Zaproszenie do roli `owner` jest niedozwolone; owner awansuje istniejącego członka w panelu.
-- `server/permissions.ts` jest źródłem reguł ról (także dla przyszłych operacji na danych produktu). `scoped` w `server/app.ts` sprawdza aktualne członkostwo dla ścieżek `/api/accounts/:accountId/...`. Wyjątkiem jest przyjęcie zaproszenia: wymaga zweryfikowanego e-maila i pary account/ID zaproszenia, zanim istnieje członkostwo. Przy zapisie blokada wiersza accounta poprzedza odczyt uprawnień. Chroni zarówno ostatniego ownera, jak i wyścig przyjęcia z cofnięciem zaproszenia.
-- Migracje: kolejne pliki `db/migrations/NNN_opis.sql`, bez edytowania już zastosowanych plików. Migrator stosuje brakujące wersje w transakcji i serializuje konkurencyjne uruchomienia. `server/seed.ts` działa tylko z projektem demo i Auth Emulatorem.
+- **Languages:** The header lets visitors switch between English and Polish. On the first visit, the app uses the first supported language in the browser’s preference list (including regional variants such as `pl-PL`), falling back to English. A manual choice persists in `localStorage` and takes precedence on later visits. Switching language does not rename existing accounts or user profiles.
+- `web/product.ts` contains the name, logo, contact, and localized landing page and privacy copy. Replace the SVG in `public/`, set the domain in configuration, and update both privacy texts before publishing: they are starting points, not complete legal notices. General UI strings live in `web/messages.ts`; API error translations are in `shared/api-errors.ts`. The HTTP API returns English error messages alongside stable codes that the frontend translates.
+- `web/consent.tsx` stores versioned preferences in the browser independently of language. No trackers run by default. Register optional scripts or dynamic imports under their purpose in `integrations`, with a cleanup function that stops the integration and removes its optional data. Do not add them to HTML or imports that run before consent. Sign-in and saving preferences are essential features. Increment `consentVersion` if consent purposes change.
+- `POST /api/session` verifies the Firebase token and atomically creates the user, their personal account, and an `owner` membership. A concurrent request with the same UID waits for the first registration to finish; after a rollback, a later request can complete it. `GET /api/me` returns the profile, current memberships, invitations, and a default account only if still accessible (otherwise it picks another accessible account or the profile).
+- A single pending invitation is accepted automatically during first sign-in if it matches the verified email. With several, the dashboard offers a choice. Remaining invitations and ones received later are available under **My invitations**. Invitation emails are not sent. To grant `owner`, an owner promotes an existing member; invitations cannot grant that role.
+- `server/permissions.ts` defines role permissions, including those intended for future product data. The `scoped` handler in `server/app.ts` checks current membership for `/api/accounts/:accountId/...`. Accepting an invitation is the exception: it checks verified email, account ID, and invitation ID before membership exists. Writes lock the account row before checking permissions. This protects the last owner and serializes accepting and revoking an invitation.
+- Add migrations in `db/migrations/NNN_description.sql` without editing already-applied files. The migrator applies missing versions in a transaction and serializes concurrent runs. `server/seed.ts` only runs with a demo project and the Auth Emulator.
 
-## Testy i walidacja
+## Tests and validation
 
 ```sh
-make test                             # izolowany PostgreSQL 16; baza znika po wykonaniu
+make test                             # isolated PostgreSQL 16; removed after the tests
 npm ci
 npm run typecheck
 npm run build:web
@@ -43,32 +44,32 @@ terraform -chdir=infra init -backend=false
 terraform -chdir=infra validate
 ```
 
-Testy HTTP przechodzą przez Express i prawdziwe migracje PostgreSQL. Podmieniają tylko weryfikator zewnętrznych tokenów Firebase: testowane są roszczenia zwracane przez niego, nie ich podpis kryptograficzny. Integrację z Firebase Admin SDK można lokalnie sprawdzić logując się w uruchomionym `make dev`; realny provider Google wymaga projektu Firebase. Można też uruchomić `DATABASE_URL=... npm test` na osobnej, przeznaczonej do testów bazie – testy dodają rekordy, nie używaj bazy produkcyjnej.
+HTTP tests exercise Express against real PostgreSQL migrations. Only the external Firebase token verifier is replaced in those tests: they check the resulting claims, not the cryptographic signature. Sign in with `make dev` to check Firebase Admin SDK integration locally; the live Google provider requires a Firebase project. To run tests against a separate test database, use `DATABASE_URL=... npm test`. The tests insert records; do not point them at production.
 
-## Pierwsze wdrożenie na GCP
+## First deployment to GCP
 
-1. **Firebase**: utwórz projekt, dodaj aplikację Web, w Authentication włącz dostawcę Google i ustaw e-mail wsparcia. W **Settings → Authorized domains** dodaj docelową domenę. Skopiuj `projectId`, `authDomain` (zwykle `<project>.firebaseapp.com`) oraz `apiKey` do konfiguracji. Klucz Web SDK znajduje się w bundlu i nie jest kluczem service accounta. Express weryfikuje podpis i projekt tokena za pomocą Firebase Admin SDK; w tym przepływie nie potrzebuje klucza prywatnego ani uprawnień do zarządzania użytkownikami. Produkcji nie uruchamiaj z emulatorem.
-2. **GCP**: włącz billing. Uwierzytelnij operatora (`gcloud auth login` i `gcloud auth application-default login`). Włącz API poleceniem `gcloud services enable compute.googleapis.com iam.googleapis.com iap.googleapis.com oslogin.googleapis.com --project PROJECT_ID`. Operator Terraform potrzebuje praw tworzenia zasobów Compute, sieci i dedykowanego service accounta oraz prawa przypięcia go do VM. Operator wdrożeń potrzebuje dostępu IAP (`roles/iap.tunnelResourceAccessor`), OS Admin Login (`roles/compute.osAdminLogin`), odczytu instancji Compute i `roles/iam.serviceAccountUser` na service accouncie VM. Jeśli VM i użytkownik są w różnych organizacjach, sprawdź również wymagania OS Login dotyczące użytkowników zewnętrznych.
-3. **VM i DNS**:
+1. **Firebase:** Create a project and register a web app. In Authentication, enable Google and configure a support email. Under **Settings → Authorized domains**, add the production hostname. Copy `projectId`, `authDomain` (usually `<project>.firebaseapp.com`), and `apiKey`. The Web SDK key is embedded in the frontend and is not a service account key. Express uses Firebase Admin SDK to verify the token signature and project; no private key or user-management permissions are needed for this flow. Do not enable the emulator in production.
+2. **GCP:** Enable billing. Authenticate the operator with `gcloud auth login` and `gcloud auth application-default login`. Run `gcloud services enable compute.googleapis.com iam.googleapis.com iap.googleapis.com oslogin.googleapis.com --project PROJECT_ID`. The Terraform operator needs permission to create Compute, network, and service account resources, and to attach the service account to the VM. The deployment operator needs IAP access (`roles/iap.tunnelResourceAccessor`), OS Admin Login (`roles/compute.osAdminLogin`), read access to the Compute instance, and `roles/iam.serviceAccountUser` on the VM service account. If the VM and the user belong to different organizations, check OS Login requirements for external users.
+3. **VM and DNS:**
    ```sh
    cp infra/terraform.tfvars.example infra/terraform.tfvars
-   # Ustaw project_id, zone, domain i opcjonalnie name, machine_type, postgres_disk_gb.
+   # Set project_id, zone, and domain; optionally set name, machine_type, and postgres_disk_gb.
    terraform -chdir=infra init
    terraform -chdir=infra plan
    terraform -chdir=infra apply
    terraform -chdir=infra output dns_record
    ```
-   Ustaw wskazany rekord **A** w DNS; usuń ewentualny rekord AAAA kierujący gdzie indziej. VM ma publiczny statyczny IPv4; SSH jest dostępne tylko przez IAP. Caddy korzysta z publicznego DNS i portów 80/443, aby uzyskać certyfikat. Zaczekaj na zakończenie skryptu startowego (na VM: `sudo journalctl -u google-startup-scripts.service`). Skrypt montuje oddzielny dysk na `/mnt/saas-data`, tworzy katalog PostgreSQL i instaluje Docker/Compose. Zabezpieczenie `prevent_destroy` blokuje przypadkowe usunięcie dysku przez Terraform. Zabezpiecz także stan Terraform, którego repozytorium nie przechowuje.
-4. **Konfiguracja i wersja**:
+   Create the **A** record from the output and remove any AAAA record pointing elsewhere. The VM has a static public IPv4 address; SSH is available through IAP only. Caddy uses public DNS and ports 80/443 to obtain its certificate. Wait for the startup script to finish (on the VM: `sudo journalctl -u google-startup-scripts.service`). It mounts a separate disk at `/mnt/saas-data`, creates the PostgreSQL directory, and installs Docker and Compose. Terraform's `prevent_destroy` guards against accidentally deleting the data disk. Secure your Terraform state; do not commit it.
+4. **Configuration and version:**
    ```sh
    umask 077
    cp .env.prod.example .env.prod
    openssl rand -hex 32
-   # Uzupełnij .env.prod (m.in. zapisz wygenerowane hasło PostgreSQL).
-   make deploy VERSION=v0.1.0  # użyj istniejącego tagu lub SHA zapisanego commita
+   # Edit .env.prod and set the generated PostgreSQL password.
+   make deploy VERSION=v0.1.0  # use an existing tag or commit SHA
    ```
-   Wartości `GCP_PROJECT_ID`, `GCP_ZONE`, `GCP_VM_NAME` i `DOMAIN` muszą odpowiadać Terraform i DNS. `FIREBASE_PROJECT_ID`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_WEB_API_KEY` pochodzą z projektu Firebase (nie muszą być w tym samym projekcie co VM). `POSTGRES_PASSWORD` ma 64 znaki hex; zachowaj to samo hasło przy kolejnych wdrożeniach. Zmiana zmiennej po inicjalizacji bazy nie rotuje hasła w PostgreSQL. `DEPLOY_ENV_FILE` pozwala wskazać inny plik lokalny; ma to być zaufana konfiguracja zgodna ze składnią Bash i Compose. Nigdy nie commituj `.env.prod`.
+   Set `GCP_PROJECT_ID`, `GCP_ZONE`, `GCP_VM_NAME`, and `DOMAIN` to match Terraform and DNS. Set `FIREBASE_PROJECT_ID`, `FIREBASE_AUTH_DOMAIN`, and `FIREBASE_WEB_API_KEY` from Firebase (it can be a different project). `POSTGRES_PASSWORD` must contain 64 hex characters. Keep the same password between deployments; changing the variable after the database has been initialized does not rotate the PostgreSQL password. Set `DEPLOY_ENV_FILE` to use a different local file. Use trusted configuration compatible with Bash and Compose. Never commit `.env.prod`.
 
-Wdrożenie używa wyłącznie plików ze wskazanego commita Git. Docker Engine 28+ z Compose i Buildx buduje na laptopie obrazy `linux/amd64` (na ARM wymagane wsparcie emulacji), po czym `gcloud compute scp` przesyła je przez IAP. Na VM operacje wykonuje `sudo`, a konfiguracje wydań są chronione pod `/opt/saas-bootstrap/releases`. Skrypt sprawdza, czy dysk jest zamontowany, uruchamia PostgreSQL, migruje schemat i aktualizuje usługi. Ostatnia kontrola to odpowiedź `{"ready":true}` z `https://<domena>/api/ready` z laptopa. Caddy serwuje frontend i kieruje `/api` do Expressa; PostgreSQL nie ma publikowanego portu i jest tylko w wewnętrznej sieci Compose. Nie ma wymogu CI ani rejestru obrazów.
+Deployment uses only files from the specified Git commit. Docker Engine 28+ with Compose and Buildx builds `linux/amd64` images on the laptop (ARM hosts need emulation). `gcloud compute scp` sends them through IAP. On the VM, deployment runs with `sudo` and stores release configurations under `/opt/saas-bootstrap/releases`. The script checks the disk mount, starts PostgreSQL, runs migrations, and updates the services. The final check expects `{"ready":true}` from `https://<domain>/api/ready` on the laptop. Caddy serves the frontend and proxies `/api` to Express; PostgreSQL is only reachable on an internal Compose network. No CI or image registry is required.
 
-To wdrożenie na jedną VM, bez HA i bez gwarancji braku przerwy. Przed migracją rób i testuj kopie PostgreSQL poza VM (np. `pg_dump` oraz odtwarzanie); trwały dysk nie jest kopią zapasową. Przy błędzie najpierw sprawdź logi Compose i migracji. Powrót przez `make deploy VERSION=<poprzednie-wydanie>` ma sens tylko przy zgodności poprzedniej aplikacji z nowym schematem; skrypt nie cofa SQL. Regularnie usuwaj niepotrzebne obrazy/wydania po potwierdzeniu nowej wersji. Po pierwszym wdrożeniu wykonaj ręczny test rzeczywistego logowania Google, rejestracji i powrotu do panelu.
+This is a single-VM deployment with no high availability or zero-downtime guarantee. Before migrations, make and test off-VM PostgreSQL backups, for example with `pg_dump` and a test restore. A persistent disk is not a backup. If deployment fails, inspect the Compose and migration logs. Redeploy an older version only if it supports the migrated schema; the script does not roll back SQL. Remove unused releases and images after confirming the new version. After the first deployment, manually test real Google sign-in, registration, and the redirect back to the dashboard.

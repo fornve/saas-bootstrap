@@ -22,6 +22,15 @@ button:disabled, select:disabled { cursor: not-allowed; opacity: .65; }
 .button:hover { text-decoration: none; filter: brightness(.96); }
 .primary { background: var(--lime); border-color: #acd954; color: #192d1b; }
 .secondary { background: #fff; border-color: #c5d5ca; color: #223e34; }
+.language-switcher { position: relative; }
+.language-trigger { cursor: pointer; list-style: none; padding-inline: 12px; }
+.language-trigger::-webkit-details-marker { display: none; }
+.language-flag { flex: none; border-radius: 2px; box-shadow: 0 0 0 1px #14282422; }
+.language-chevron { flex: none; }
+.language-switcher[open] .language-chevron { transform: rotate(180deg); }
+.language-options { position: absolute; z-index: 4; inset-block-start: calc(100% + 5px); inset-inline-start: 0; min-width: 100%; margin: 0; padding: 4px; list-style: none; background: #fff; border: 1px solid #c5d5ca; border-radius: 9px; box-shadow: 0 8px 20px #1428241a; }
+.language-options button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; padding: 5px 8px; border-radius: 5px; text-align: start; font-size: .9rem; }
+.language-options button:hover, .language-options button[aria-pressed='true'] { background: #eaf2e7; }
 .danger { background: #fff5f3; border-color: #ecc8c0; color: #8a2821; }
 .text-button { background: none; color: #265846; }
 .hero { position: relative; isolation: isolate; display: grid; grid-template-columns: 1.1fr 1fr; gap: clamp(24px, 5vw, 64px); align-items: center; padding: clamp(22px, 5vw, 64px); border-radius: 24px; background: #122b26; color: #f5fff1; overflow: hidden; }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useLocale } from './i18n.js';
 import { product } from './product.js';
 
 type Purpose = 'analytics' | 'marketing';
@@ -19,6 +20,7 @@ function load(): Preferences | null {
 }
 
 export function useConsent() {
+  const { t } = useLocale();
   const [saved, setSaved] = useState(load);
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<Preferences>(denied);
@@ -45,22 +47,22 @@ export function useConsent() {
   function submit(event: FormEvent) { event.preventDefault(); store(draft); }
 
   return { open, ui: <>
-    {!saved && <aside className="cookie-banner" aria-label="Zgody cookies">
-      <div><strong>Decydujesz, co zapisujemy</strong><p>Niezbędne dane służą do logowania i zapamiętania ustawień. Pozostałe cele są opcjonalne.</p></div>
+    {!saved && <aside className="cookie-banner" aria-label={t.cookieConsent}>
+      <div><strong>{t.cookieTitle}</strong><p>{t.cookieSummary}</p></div>
       <div className="flex flex-wrap gap-2">
-        <button className="button secondary" onClick={open}>Ustawienia</button>
-        <button className="button secondary" onClick={() => store(denied)}>Tylko niezbędne</button>
-        <button className="button primary" onClick={() => store({ analytics: true, marketing: true })}>Zaakceptuj wszystkie</button>
+        <button className="button secondary" onClick={open}>{t.settings}</button>
+        <button className="button secondary" onClick={() => store(denied)}>{t.essentialOnly}</button>
+        <button className="button primary" onClick={() => store({ analytics: true, marketing: true })}>{t.acceptAll}</button>
       </div>
     </aside>}
     <dialog ref={dialog} className="panel cookie-dialog" aria-labelledby="cookie-title">
       <form onSubmit={submit} className="grid gap-4">
-        <div><h2 id="cookie-title">Ustawienia cookies</h2><p>Niezbędne funkcje są zawsze aktywne.</p></div>
-        <label className="check"><input type="checkbox" checked={draft.analytics} onChange={e => setDraft({ ...draft, analytics: e.target.checked })} /> Analityka</label>
-        <label className="check"><input type="checkbox" checked={draft.marketing} onChange={e => setDraft({ ...draft, marketing: e.target.checked })} /> Marketing</label>
+        <div><h2 id="cookie-title">{t.cookieSettings}</h2><p>{t.essentialAlwaysOn}</p></div>
+        <label className="check"><input type="checkbox" checked={draft.analytics} onChange={e => setDraft({ ...draft, analytics: e.target.checked })} /> {t.analytics}</label>
+        <label className="check"><input type="checkbox" checked={draft.marketing} onChange={e => setDraft({ ...draft, marketing: e.target.checked })} /> {t.marketing}</label>
         <div className="flex flex-wrap gap-2">
-          <button className="button secondary" type="button" onClick={() => dialog.current?.close()}>Anuluj</button>
-          <button className="button primary">Zapisz wybór</button>
+          <button className="button secondary" type="button" onClick={() => dialog.current?.close()}>{t.cancel}</button>
+          <button className="button primary">{t.saveChoice}</button>
         </div>
       </form>
     </dialog>
