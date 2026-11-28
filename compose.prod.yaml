@@ -1,0 +1,73 @@
+name: saas-bootstrap
+x-api-env: &api-env
+  DATABASE_URL: postgres://saas:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/saas
+  FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?set FIREBASE_PROJECT_ID}
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: saas
+      POSTGRES_USER: saas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - type: bind
+        source: ${POSTGRES_DATA_DIR:-/mnt/saas-data/postgres}
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U saas -d saas']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    networks: [database]
+  api:
+    image: saas-bootstrap-api:${APP_VERSION:?set APP_VERSION}
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    init: true
+    environment: *api-env
+    healthcheck:
+      test: [CMD, node, '-e', "fetch('http://127.0.0.1:3000/api/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [app, database]
+  caddy:
+    image: saas-bootstrap-web:${APP_VERSION:?set APP_VERSION}
+    build:
+      context: .
+      target: web
+      args:
+        VITE_FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?set FIREBASE_PROJECT_ID}
+        VITE_FIREBASE_API_KEY: ${FIREBASE_WEB_API_KEY:?set FIREBASE_WEB_API_KEY}
+        VITE_FIREBASE_AUTH_DOMAIN: ${FIREBASE_AUTH_DOMAIN:?set FIREBASE_AUTH_DOMAIN}
+        VITE_SITE_DOMAIN: ${DOMAIN:?set DOMAIN}
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [app]
+
+networks:
+  app:
+  database:
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:

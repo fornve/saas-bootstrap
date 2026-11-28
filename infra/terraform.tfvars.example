@@ -1,0 +1,6 @@
+project_id       = "your-gcp-project"
+zone             = "europe-central2-a"
+name             = "saas-bootstrap"
+machine_type     = "e2-small"
+domain           = "app.example.com"
+postgres_disk_gb = 20

@@ -1,0 +1,23 @@
+name: saas-bootstrap-test
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: test
+      POSTGRES_PASSWORD: test-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U postgres -d test']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  test:
+    build:
+      context: .
+      target: dev
+    environment:
+      DATABASE_URL: postgres://postgres:test-only@db:5432/test
+    command: [npm, test]
+    depends_on:
+      db: { condition: service_healthy }

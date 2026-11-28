@@ -1,0 +1,10 @@
+.git
+node_modules
+dist
+dist-api
+.env*
+infra/.terraform
+infra/*.tfstate*
+infra/*.tfvars
+**/*-credentials.json
+firebase-debug.log

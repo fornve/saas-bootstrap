@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-api/
+.env
+.env.*
+!.env.example
+!.env.prod.example
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+*-credentials.json
+firebase-debug.log
