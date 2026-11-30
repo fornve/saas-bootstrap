@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import request from 'supertest';
 import { app } from '../server/app.js';
-import type { Identity } from '../server/auth.js';
-import { database } from '../server/db.js';
+import type { Identity } from '../server/infrastructure/auth/firebase.js';
+import { database } from '../server/infrastructure/database/connection.js';
 import { migrate } from '../server/migrations.js';
 import type { Bootstrap, Role, Roster, Session } from '../shared/contracts.js';
 
@@ -30,6 +30,57 @@ async function login(token: string): Promise<Bootstrap> {
 async function me(token: string): Promise<Session> {
   return (await api.get('/api/me').auth(token, { type: 'bearer' }).expect(200)).body;
 }
+
+test('every protected route rejects missing and invalid tokens', async () => {
+  const account = `/api/accounts/${randomUUID()}`;
+  const member = `${account}/members/${randomUUID()}`;
+  const invitation = `${account}/invitations/${randomUUID()}`;
+  const routes = [
+    ['post', '/api/session'], ['get', '/api/me'], ['patch', '/api/me'], ['post', '/api/accounts'],
+    ['get', account], ['patch', account], ['post', `${account}/activate`], ['get', `${account}/members`],
+    ['patch', member], ['delete', member], ['post', `${account}/leave`],
+    ['post', `${account}/invitations`], ['delete', invitation], ['post', `${invitation}/accept`],
+  ] as const;
+  for (const [method, path] of routes) {
+    await api[method](path).expect(401);
+    await api[method](path).auth('invalid-token', { type: 'bearer' }).expect(401);
+  }
+  await api.get('/api/ready').expect(200, { ready: true });
+});
+
+test('profile updates and account creation, rename and activation retain their HTTP contracts', async () => {
+  const a = await owner();
+  await api.patch('/api/me').auth(a.token, { type: 'bearer' }).send({ displayName: 'Updated name' }).expect(204);
+  assert.equal((await me(a.token)).user.displayName, 'Updated name');
+  const created = await api.post('/api/accounts').auth(a.token, { type: 'bearer' }).send({ name: 'New account' }).expect(201);
+  const path = accountPath(created.body.id);
+  await api.patch(path).auth(a.token, { type: 'bearer' }).send({ name: 'Renamed' }).expect(204);
+  const account = (await api.get(path).auth(a.token, { type: 'bearer' }).expect(200)).body;
+  assert.equal(account.name, 'Renamed');
+  assert.equal(account.role, 'owner');
+  await api.post(`${accountPath(a.accountId)}/activate`).auth(a.token, { type: 'bearer' }).expect(204);
+  assert.equal((await me(a.token)).activeAccountId, a.accountId);
+});
+
+test('viewer can read members but cannot manage the account, membership or invitations', async () => {
+  const a = await owner();
+  const email = freshEmail();
+  await invite(a.token, a.accountId, email, 'viewer');
+  const token = identity(email);
+  const viewer = await login(token);
+  const pending = await invite(a.token, a.accountId, freshEmail(), 'editor');
+  const path = accountPath(a.accountId);
+  const members = await roster(token, a.accountId);
+  assert.equal(members.members.length, 2);
+  assert.deepEqual(members.invitations, []);
+  await api.patch(path).auth(token, { type: 'bearer' }).send({ name: 'Forbidden' }).expect(403);
+  await role(token, a.accountId, viewer.user.id, 'owner').expect(403);
+  await api.delete(`${path}/members/${a.userId}`).auth(token, { type: 'bearer' }).expect(403);
+  await api.post(`${path}/invitations`).auth(token, { type: 'bearer' }).send({ email: freshEmail(), role: 'viewer' }).expect(403);
+  await api.delete(`${path}/invitations/${pending}`).auth(token, { type: 'bearer' }).expect(403);
+  await api.post(`${path}/leave`).auth(token, { type: 'bearer' }).expect(204);
+  await api.get(path).auth(token, { type: 'bearer' }).expect(403);
+});
 
 test('concurrent and repeated first sign-in returns the same user and exactly one owned account', async () => {
   const token = identity();

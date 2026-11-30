@@ -1,4 +1,4 @@
-import { database } from './db.js';
+import { database } from './infrastructure/database/connection.js';
 import { migrate } from './migrations.js';
 
 const pool = database();

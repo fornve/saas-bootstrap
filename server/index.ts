@@ -1,6 +1,6 @@
 import { app } from './app.js';
-import { firebaseAuth } from './auth.js';
-import { database } from './db.js';
+import { firebaseAuth } from './infrastructure/auth/firebase.js';
+import { database } from './infrastructure/database/connection.js';
 
 const pool = database();
 const { verify } = firebaseAuth();

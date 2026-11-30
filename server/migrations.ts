@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import type { Pool } from 'pg';
-import { transaction } from './db.js';
+import { transaction } from './infrastructure/database/connection.js';
 
 export async function migrate(pool: Pool) {
   const dir = new URL('../../db/migrations/', import.meta.url);

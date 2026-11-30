@@ -1,4 +1,4 @@
-import { roles, type Permissions, type Role } from '../shared/contracts.js';
+import { roles, type Permissions, type Role } from '../../../shared/contracts.js';
 
 const teamRoles: Role[] = ['editor', 'viewer'];
 

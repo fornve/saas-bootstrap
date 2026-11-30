@@ -1,6 +1,6 @@
-import { firebaseAuth } from './auth.js';
-import { database, transaction } from './db.js';
-import { bootstrap } from './session.js';
+import { firebaseAuth } from './infrastructure/auth/firebase.js';
+import { database, transaction } from './infrastructure/database/connection.js';
+import { bootstrap } from './modules/session/service.js';
 
 if (process.env.NODE_ENV === 'production' || !process.env.FIREBASE_AUTH_EMULATOR_HOST || !process.env.FIREBASE_PROJECT_ID?.startsWith('demo-')) {
   throw new Error('The seed is for local demo Firebase projects only');
