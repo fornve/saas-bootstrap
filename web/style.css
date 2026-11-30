@@ -75,4 +75,15 @@ input:not([type='checkbox']), select { background: #fff; border: 1px solid #c5d5
 .cookie-dialog { max-width: min(430px, calc(100% - 24px)); margin: auto; color: var(--ink); }
 .cookie-dialog::backdrop { background: #14282499; }
 .check { display: flex; align-items: center; gap: 8px; }
-@media (max-width: 720px) { .hero, .feature-grid, .workspace { grid-template-columns: 1fr; } }
+.pricing-heading { text-align: center; justify-items: center; }
+.billing-toggle { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.pricing-notice { text-align: center; max-width: 75ch; margin-inline: auto; font-size: .9rem; }
+.pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.pricing-card { display: flex; flex-direction: column; gap: 18px; }
+.pricing-card-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.pricing-recommended { border-color: #628b3f; box-shadow: 0 0 0 1px #628b3f; }
+.pricing-amount { color: var(--ink); font-size: clamp(2rem, 4vw, 3rem); font-weight: 750; letter-spacing: -.04em; }
+.pricing-billing { font-size: .85rem; }
+.pricing-features { padding-left: 20px; list-style: disc; display: grid; gap: 10px; }
+.pricing-card > .button { margin-top: auto; }
+@media (max-width: 720px) { .hero, .feature-grid, .workspace, .pricing-grid { grid-template-columns: 1fr; } }
